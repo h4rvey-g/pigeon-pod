@@ -19,6 +19,7 @@ import top.asimov.pigeon.exception.BusinessException;
 import top.asimov.pigeon.mapper.ChannelMapper;
 import top.asimov.pigeon.mapper.EpisodeMapper;
 import top.asimov.pigeon.mapper.PlaylistEpisodeMapper;
+import top.asimov.pigeon.mapper.PlaylistMapper;
 import top.asimov.pigeon.model.Channel;
 import top.asimov.pigeon.model.Episode;
 
@@ -31,18 +32,38 @@ public class EpisodeService {
   private final MessageSource messageSource;
   private final ChannelMapper channelMapper;
   private final PlaylistEpisodeMapper playlistEpisodeMapper;
+  private final PlaylistMapper playlistMapper;
 
   public EpisodeService(EpisodeMapper episodeMapper, ApplicationEventPublisher eventPublisher,
       MessageSource messageSource, ChannelMapper channelMapper,
-      PlaylistEpisodeMapper playlistEpisodeMapper) {
+      PlaylistEpisodeMapper playlistEpisodeMapper, PlaylistMapper playlistMapper) {
     this.episodeMapper = episodeMapper;
     this.eventPublisher = eventPublisher;
     this.messageSource = messageSource;
     this.channelMapper = channelMapper;
     this.playlistEpisodeMapper = playlistEpisodeMapper;
+    this.playlistMapper = playlistMapper;
   }
 
   public Page<Episode> episodePage(String feedId, Page<Episode> page) {
+    if (playlistMapper.selectById(feedId) != null) {
+      long total = playlistEpisodeMapper.countByPlaylistId(feedId);
+      page.setTotal(total);
+      if (total == 0) {
+        page.setRecords(Collections.emptyList());
+        return page;
+      }
+
+      long current = page.getCurrent() > 0 ? page.getCurrent() : 1;
+      long size = page.getSize() > 0 ? page.getSize() : 10;
+      long offset = (current - 1) * size;
+
+      List<Episode> episodes = playlistEpisodeMapper.selectEpisodePageByPlaylistId(feedId, offset,
+          size);
+      page.setRecords(episodes);
+      return page;
+    }
+
     Channel channel = channelMapper.selectById(feedId);
     if (channel != null) {
       LambdaQueryWrapper<Episode> queryWrapper = new LambdaQueryWrapper<>();
@@ -51,20 +72,8 @@ public class EpisodeService {
       return episodeMapper.selectPage(page, queryWrapper);
     }
 
-    long total = playlistEpisodeMapper.countByPlaylistId(feedId);
-    page.setTotal(total);
-    if (total == 0) {
-      page.setRecords(Collections.emptyList());
-      return page;
-    }
-
-    long current = page.getCurrent() > 0 ? page.getCurrent() : 1;
-    long size = page.getSize() > 0 ? page.getSize() : 10;
-    long offset = (current - 1) * size;
-
-    List<Episode> episodes = playlistEpisodeMapper.selectEpisodePageByPlaylistId(feedId, offset,
-        size);
-    page.setRecords(episodes);
+    page.setTotal(0);
+    page.setRecords(Collections.emptyList());
     return page;
   }
 
